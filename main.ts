@@ -46,10 +46,14 @@ if (posts.length < 1 || posts.length > 4) {
 }
 
 // Every address is an x.com (or twitter.com) status URL with a numeric id of
-// at least 10 digits; all posts come from one account; no post twice.
+// at least 10 digits; all posts come from one account; no post twice. Ids
+// must also be distinct once leading zeros are stripped, so the same post
+// cannot slip in twice under two spellings, and the gate reads the posts in
+// list order, so keep the list sorted oldest-first for a stable reading.
 const pattern = /^https:\/\/(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,15})\/status\/([0-9]{10,})$/;
 let handle: string | null = null;
 const seen = new Set<string>();
+let previousId: bigint | null = null;
 
 for (let i = 0; i < posts.length; i++) {
   const item: unknown = posts[i];
@@ -61,7 +65,7 @@ for (let i = 0; i < posts.length; i++) {
     fail("posts[" + i + "] is not a valid X status URL: " + item);
   }
   const thisHandle: string = match[1].toLowerCase();
-  const statusId: string = match[2];
+  const statusId: string = match[2].replace(/^0+/, "");
   if (handle === null) {
     handle = thisHandle;
   } else if (thisHandle !== handle) {
@@ -71,6 +75,11 @@ for (let i = 0; i < posts.length; i++) {
     fail("posts[" + i + "] repeats a post already listed: " + item);
   }
   seen.add(statusId);
+  const numericId: bigint = BigInt(statusId);
+  if (previousId !== null && numericId < previousId) {
+    fail("posts must be listed oldest-first: posts[" + i + "] is older than the post before it");
+  }
+  previousId = numericId;
 }
 
 // Atomic write: a half-written POSTS.json must never reach the gate.
